@@ -17,6 +17,8 @@ const { matchesIpAddress } = require('./lib/ip');
 const { matchesMacAddress } = require('./lib/mac');
 const dateFormat = require('./lib/dateformat/dateformat');
 
+const CLEANUP_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 class Warn extends Error {
     constructor(message) {
         super(message);
@@ -81,6 +83,8 @@ class FbCheckpresence extends utils.Adapter {
         this.duplicateActiveHostWarnings = new Map();
         this.triggerActive = false;
         this._cleanupTimer = null;
+        this._cleanupNextRun = null;
+        this._cleanupRunning = false;
     }
 
     /**
@@ -140,6 +144,34 @@ class FbCheckpresence extends utils.Adapter {
      */
     _sleep(milliseconds) {
         return new Promise(resolve => this.setTimeout(resolve, milliseconds, undefined));
+    }
+
+    getCleanupNow() {
+        return Date.now();
+    }
+
+    scheduleFbCleanup(items) {
+        const maxDays = Number(this.config.syncfbdevicesMaxDays);
+        if (!Number.isFinite(maxDays) || maxDays <= 0) {
+            return;
+        }
+
+        const duration = maxDays * 24 * 60 * 60 * 1000;
+        this._cleanupNextRun = this.getCleanupNow() + duration;
+        this._cleanupTimer = this.setInterval(async () => {
+            if (this._cleanupRunning || this._cleanupNextRun === null || this.getCleanupNow() < this._cleanupNextRun) {
+                return;
+            }
+
+            this._cleanupRunning = true;
+            try {
+                await this.resyncFbObjects(items);
+            } finally {
+                this._cleanupRunning = false;
+                this._cleanupNextRun = this.getCleanupNow() + duration;
+            }
+        }, CLEANUP_CHECK_INTERVAL_MS);
+        this.log.info(`fb-device cleanup check scheduled daily (inactive devices removed after ${maxDays} days)`);
     }
 
     createHTMLTableRow(dataArray) {
@@ -998,13 +1030,9 @@ class FbCheckpresence extends utils.Adapter {
                 /*if (this.config.syncfbdevicesMaxDays > 0) {
                     await this.resyncFbObjects(fbConnection.deviceList);
                 }*/
-                // Schedule cleanup - each run deletes devices older than deviceMaxAgeDays
+                // Schedule cleanup with a safe daily timer, regardless of the configured age.
                 if (this.config.fbdevices && this.config.syncfbdevicesMaxDays > 0) {
-                    const duration = this.config.syncfbdevicesMaxDays * 24 * 60 * 60 * 1000;
-                    this._cleanupTimer = this.setInterval(async () => {
-                        await this.resyncFbObjects(fbConnection.deviceList);
-                    }, duration);
-                    this.log.info(`resyncFbObjects scheduled every ${this.config.syncfbdevicesMaxDays} days`);
+                    this.scheduleFbCleanup(fbConnection.deviceList);
                 }
             }
 
