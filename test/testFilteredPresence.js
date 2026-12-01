@@ -126,6 +126,22 @@ describe('Filtered presence aggregates', () => {
     });
 
     for (const compatibility of [false, true]) {
+        it(`creates aggregate objects when no family members are configured (compatibility=${compatibility})`, async () => {
+            const {adapter, definitions} = harness(compatibility);
+            adapter.getObjectAsync = async id => definitions.get(id) || null;
+            adapter.config.history = '';
+
+            await objects.createMemberObjects(adapter, [], [], adapter.adapterStates, adapter.memberStates, adapter.config, '', true, {val: false});
+
+            const prefix = compatibility ? '' : 'familyMembers.';
+            if (!compatibility) {
+                assert.ok(definitions.has('familyMembers'));
+            }
+            for (const name of Object.keys(filtered.definitions)) {
+                assert.ok(definitions.has(prefix + name), name);
+                assert.equal(definitions.get(prefix + name).common.write, false);
+            }
+        });
         it(`publishes filtered groups and the overall family (compatibility=${compatibility})`, async () => {
             const {adapter, states} = harness(compatibility);
             adapter.config.familymembers = [
