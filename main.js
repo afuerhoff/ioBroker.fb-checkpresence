@@ -477,9 +477,9 @@ class FbCheckpresence extends utils.Adapter {
             const key = `${hostName}\u0000${normalizedKey}`;
             currentWarnings.add(key);
             if (!this.duplicateActiveHostWarnings.has(key)) {
-                this.log.warn(
+                this.log.info(
                     `Potential presence conflict: hostname "${hostName}" has multiple active MAC addresses (${uniqueMacs.join(', ')}). ` +
-                        'This may indicate MAC randomization or two different devices using the same hostname.',
+                        'This can be expected for devices with multiple network interfaces. Otherwise, check for MAC randomization or duplicate hostnames.',
                 );
                 this.duplicateActiveHostWarnings.set(key, true);
             }

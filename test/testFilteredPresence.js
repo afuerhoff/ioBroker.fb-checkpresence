@@ -42,10 +42,10 @@ function harness(compatibility = false, newfilter = true) {
 }
 
 describe('Filtered presence aggregates', () => {
-    it('warns once for duplicate active MAC addresses and warns again after the combination changes', () => {
+    it('logs once for duplicate active MAC addresses and logs again after the combination changes', () => {
         const {adapter} = harness();
-        const warnings = [];
-        adapter.log.warn = message => warnings.push(message);
+        const messages = [];
+        adapter.log.info = message => messages.push(message);
         adapter.warnDuplicateActiveMacs = Adapter.prototype.warnDuplicateActiveMacs;
         adapter.duplicateActiveHostWarnings = new Map();
 
@@ -55,23 +55,24 @@ describe('Filtered presence aggregates', () => {
         ];
         adapter.warnDuplicateActiveMacs(first);
         adapter.warnDuplicateActiveMacs(first);
-        assert.equal(warnings.length, 1);
-        assert.match(warnings[0], /HostABC/);
-        assert.match(warnings[0], /AA:AA:AA:AA:AA:AA/);
-        assert.match(warnings[0], /BB:BB:BB:BB:BB:BB/);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], /HostABC/);
+        assert.match(messages[0], /AA:AA:AA:AA:AA:AA/);
+        assert.match(messages[0], /BB:BB:BB:BB:BB:BB/);
+        assert.match(messages[0], /expected for devices with multiple network interfaces/);
 
         adapter.warnDuplicateActiveMacs([
             ...first,
             {HostName: 'HostABC', MACAddress: 'CC:CC:CC:CC:CC:CC', Active: '1'},
         ]);
-        assert.equal(warnings.length, 2);
+        assert.equal(messages.length, 2);
 
         adapter.warnDuplicateActiveMacs([{HostName: 'HostABC', MACAddress: 'AA:AA:AA:AA:AA:AA', Active: '0'}]);
         adapter.warnDuplicateActiveMacs([
             {HostName: 'HostABC', MACAddress: 'AA:AA:AA:AA:AA:AA', Active: '1'},
             {HostName: 'HostABC', MACAddress: 'BB:BB:BB:BB:BB:BB', Active: '1'},
         ]);
-        assert.equal(warnings.length, 3);
+        assert.equal(messages.length, 3);
     });
     it('matches MAC addresses exactly across comma-separated and formatted values', () => {
         assert.equal(matchesMacAddress('AA:BB:CC:DD:EE:FF, 11:22:33:44:55:66', '11-22-33-44-55-66'), true);
