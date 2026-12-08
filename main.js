@@ -280,7 +280,9 @@ class FbCheckpresence extends utils.Adapter {
                             this.Fb.GETMESHPATH == true &&
                             this.config.meshinfo == true
                         ) {
-                            await this.Fb.getMeshList();
+                            if (!(await this.Fb.getMeshList())) {
+                                return; // failure already logged by getMeshList
+                            }
                         }
                         if (this.Fb.meshList && this.config.meshinfo == true) {
                             await this.getMeshInfo();
