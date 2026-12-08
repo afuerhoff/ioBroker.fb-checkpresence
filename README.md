@@ -283,6 +283,7 @@ Contain the member's history for the current day.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures
 * (afuerhoff) Updated the integration test harness to initialize correctly with js-controller 8
 * (afuerhoff) Fixed FRITZ!Box device cleanup scheduling for retention periods longer than 24 days (issue #444)
 * (afuerhoff) Fixed legacy `presenceFiltered` states that did not update
@@ -291,7 +292,6 @@ Contain the member's history for the current day.
 * (softwarecrash) Added filtered family-wide and group presence/absence states, member lists and counts
 * (afuerhoff) Improved JavaScript type checking and fixed type-safety issues in error handling and timer usage
 * (afuerhoff) Guarded device names before applying string operations
-* (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures
 * (afuerhoff) Added TypeScript definitions for adapter configuration options
 * (afuerhoff) Added explicit checks for missing adapter configuration objects
 * (afuerhoff) Initialized history tables and guarded optional callback and state results
