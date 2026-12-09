@@ -19,11 +19,23 @@
                     "lg": 4,
                     "xl": 4
                 },
+                "credentialId": {
+                    "type": "credential",
+                    "label": "mainTabCredentialLabel",
+                    "help": "mainTabCredentialHelp",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "username": {
+                    "newLine": true,
                     "type": "text",
+                    "hidden": "!!data.credentialId",
                     "label": "mainTabUserLabel",
                     "help": "mainTabUserHelp",
-                    "validator": "typeof data.username === 'string' && data.username.trim() !== ''",
+                    "validator": "!!data.credentialId || (typeof data.username === 'string' && data.username.trim() !== '')",
                     "validatorNoSaveOnError": true,
                     "validatorErrorText": "mainTabvalidatortext_user",
                     "xs": 12,
@@ -34,11 +46,12 @@
                 },
                 "password": {
                     "type": "password",
+                    "hidden": "!!data.credentialId",
                     "label": "mainTabPwLabel",
                     "encrypted": true,
                     "visible": true,
                     "help": "mainTabPwHelp",
-                    "validator": "typeof data.password === 'string' && data.password.trim() !== ''",
+                    "validator": "!!data.credentialId || (typeof data.password === 'string' && data.password.trim() !== '')",
                     "validatorNoSaveOnError": true,
                     "validatorErrorText": "mainTabvalidatortext_pw",
                     "xs": 12,

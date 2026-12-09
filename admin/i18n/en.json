@@ -4,6 +4,8 @@
     "mainTabFeaturesLabel": "Additional features",
     "mainTabIpLabel": "FRITZ!Box IP address",
     "mainTabIpHelp": "Enter the IP address or hostname of your FRITZ!Box (e.g. fritz.box).",
+    "mainTabCredentialLabel": "Credential",
+    "mainTabCredentialHelp": "Login of the central credential storage of the admin (Settings » Credentials). If one is selected, username and password of this instance are not used.",
     "mainTabUserLabel": "FRITZ!Box username",
     "mainTabUserHelp": "Create a user in the FRITZ!Box menu 'System » FRITZ!Box Users » Users'. Grant this user the 'FRITZ!Box Settings' access right.",
     "mainTabPwLabel": "Password",

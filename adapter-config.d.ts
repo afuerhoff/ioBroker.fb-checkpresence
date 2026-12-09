@@ -21,6 +21,11 @@ declare global {
             whitelist: (string | { white_macaddress: string })[];
             devicelist: string[];
             ipaddress: string;
+            /**
+             * ID of a credential of the central credential storage (admin "Settings -> Credentials"), e.g.
+             * `system.credentials.fritzbox`. If set, its login and password are used instead of `username` and `password`
+             */
+            credentialId: string;
             username: string;
             password: string;
             ssl: boolean;
