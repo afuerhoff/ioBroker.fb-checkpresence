@@ -2097,6 +2097,10 @@ class FbCheckpresence extends utils.Adapter {
                             val: hosts[i]['active'],
                             ack: true,
                         });
+                        await this.setStateChangedAsync(`fb-devices.${hostName}.unreachable`, {
+                            val: !hosts[i]['active'],
+                            ack: true,
+                        });
                         await this.setStateChangedAsync(`fb-devices.${hostName}.interfacetype`, {
                             val: hosts[i]['interfaceType'],
                             ack: true,

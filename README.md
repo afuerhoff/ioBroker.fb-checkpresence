@@ -113,6 +113,8 @@ To limit which devices receive individual data points, enable **Use selected dev
 
 The device lists and device counters continue to show the complete device information reported by the FRITZ!Box, regardless of the selection. The selection only controls the creation and updating of individual `fb-devices.<device>.*` data points.
 
+Each device has an `active` state that is `true` when the FRITZ!Box reports it as online. The complementary `unreachable` state uses the `indicator.maintenance.unreach` role and is `true` when the device is offline. The existing `active` state remains available for compatibility.
+
 Changing the selection does not delete data points that were created previously. If you no longer need data points for devices that are no longer selected, delete them manually in the ioBroker Objects view.
 
 > **Note:** The device selection is available only when **Create data points for FRITZ!Box devices** is enabled.
@@ -285,6 +287,7 @@ Contain the member's history for the current day.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (afuerhoff) Added the `fb-devices.<device>.unreachable` state with the `indicator.maintenance.unreach` role, complementing the existing `active` state (#452)
 * (Brainbug01) Fixed crash with js-controller 8 when history is used: own sendToAsync overrode the adapter method and caused endless recursion (#453)
 * (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures
 * (Brainbug01) Admin family member table: download the host list once for parallel requests instead of once per field
