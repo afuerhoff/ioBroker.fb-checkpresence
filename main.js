@@ -2375,8 +2375,17 @@ class FbCheckpresence extends utils.Adapter {
                     },
                 },
                 function (result1) {
-                    if (result1 == null) {
-                        reject(Error(`can not read history from ${memb} ${result1.error}`));
+                    // js-controller 8 answers failed sendTo calls with an error object
+                    // instead of null: result.result is then undefined (#453). Reject on
+                    // every non-result shape instead of dereferencing .result.length.
+                    if (result1 == null || result1.error || !Array.isArray(result1.result)) {
+                        reject(
+                            Error(
+                                `can not read history from ${memb}: ${
+                                    result1?.error ?? 'no response from history adapter'
+                                }`,
+                            ),
+                        );
                     } else {
                         const cntActualDay = result1.result.length;
                         gthis.log.debug(`history cntActualDay: ${cntActualDay}`);
@@ -2393,8 +2402,14 @@ class FbCheckpresence extends utils.Adapter {
                                 },
                             },
                             function (result) {
-                                if (result == null) {
-                                    reject(Error(`can not read history from ${memb} ${result.error}`));
+                                if (result == null || result.error || !Array.isArray(result.result)) {
+                                    reject(
+                                        Error(
+                                            `can not read history from ${memb}: ${
+                                                result?.error ?? 'no response from history adapter'
+                                            }`,
+                                        ),
+                                    );
                                 } else {
                                     resolve(result);
                                 }
@@ -2545,7 +2560,7 @@ class FbCheckpresence extends utils.Adapter {
                     currentTime,
                     5000,
                 );
-                if (!histData) {
+                if (!histData || !Array.isArray(histData.result)) {
                     this.log.warn(`history of family member is empty: ${memberID}`);
                     //await this.setStateChangedAsync(memberPath + '.presence', { val: !valPresence, ack: true });
                     //await this._sleep(1000);
@@ -2987,7 +3002,7 @@ class FbCheckpresence extends utils.Adapter {
                     ) {
                         try {
                             const result = await this.getHistoryTable(this, memb, historyPath, start, end);
-                            if (!result) {
+                            if (!result || !Array.isArray(result.result)) {
                                 throw Error(`Can not get history items of member ${memb}`);
                             }
                             let htmlHistory = this.HTML_HISTORY;
