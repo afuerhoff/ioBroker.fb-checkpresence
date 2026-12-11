@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Fb } = require('../lib/fb');
 
 const adapter = {
-    log: { info() {}, warn() {} },
+    log: { debug() {}, info() {}, warn() {} },
     config: { qrcodecolor: '#000000' },
 };
 

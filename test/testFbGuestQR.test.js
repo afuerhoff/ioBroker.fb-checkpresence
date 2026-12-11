@@ -5,7 +5,7 @@ const { Fb } = require('../lib/fb');
 
 const createAdapter = () => ({
     config: { qrcodecolor: '#123456' },
-    log: { info() {}, warn() {} },
+    log: { debug() {}, info() {}, warn() {} },
 });
 
 describe('FRITZ!Box guest WLAN QR code', () => {

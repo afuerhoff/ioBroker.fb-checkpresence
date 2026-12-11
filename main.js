@@ -76,6 +76,8 @@ class FbCheckpresence extends utils.Adapter {
         this.enabled = true;
         this.errorCnt = 0;
         this.Fb = null;
+        /** @type {(() => Promise<void>) | null} stops watching the credential of config.credentialId */
+        this.unsubscribeCredential = null;
         this.tout = null;
         this.suppressMesg = false;
         this.suppressMesgEmptyHostname = false;
@@ -85,6 +87,9 @@ class FbCheckpresence extends utils.Adapter {
         this._cleanupTimer = null;
         this._cleanupNextRun = null;
         this._cleanupRunning = false;
+        this._CONFIG_DEVICE_LIST_MAX_AGE = 30000;
+        this._configDeviceListRequest = null;
+        this._configDeviceListTime = 0;
     }
 
     /**
@@ -280,7 +285,9 @@ class FbCheckpresence extends utils.Adapter {
                             this.Fb.GETMESHPATH == true &&
                             this.config.meshinfo == true
                         ) {
-                            await this.Fb.getMeshList();
+                            if (!(await this.Fb.getMeshList())) {
+                                return; // failure already logged by getMeshList
+                            }
                         }
                         if (this.Fb.meshList && this.config.meshinfo == true) {
                             await this.getMeshInfo();
@@ -727,6 +734,37 @@ class FbCheckpresence extends utils.Adapter {
     }
 
     /**
+     * Takes user and password from the central credential storage of the admin ("Settings -> Credentials")
+     * instead of the instance configuration and restarts the instance when the credential is changed or deleted
+     *
+     * @param {string} id - ID of the credential, e.g. system.credentials.fritzbox
+     */
+    async useCredential(id) {
+        let credential;
+        try {
+            credential = await utils.Credentials.getCredentials(this, id);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            throw new Error(
+                `Cannot read the credential "${id}": ${message.replace(/\.+$/, '')}. Select another credential or clear the field to use user and password of the instance. Adapter shuts down!`,
+            );
+        }
+        this.unsubscribeCredential = await utils.Credentials.subscribeCredentials(this, id, (_id, changed) => {
+            this.log.info(`The credential "${id}" was ${changed ? 'changed' : 'deleted'} - restarting`);
+            this.restart();
+        });
+        const { login, password } = credential.values;
+        if (typeof login !== 'string' || login === '' || typeof password !== 'string') {
+            throw new Error(
+                `The credential "${id}" has no login and password. Select a credential with login and password. Adapter shuts down!`,
+            );
+        }
+        this.config.username = login;
+        this.config.password = password;
+        this.log.debug(`Using user and password of the credential "${id}"`);
+    }
+
+    /**
      * Is called when databases are connected and adapter received configuration.
      */
     async onReady() {
@@ -734,6 +772,11 @@ class FbCheckpresence extends utils.Adapter {
             // Initialize your adapter here
             const membersFiltered = this.config.familymembers.filter(x => x.enabled == true);
             const familyGroups = this.removeDuplicates(membersFiltered);
+
+            // a credential which cannot be read does not fall back to the hidden user and password of the instance
+            if (this.config.credentialId) {
+                await this.useCredential(this.config.credentialId);
+            }
 
             if (this.config.username === '') {
                 throw new Error('username is empty! You have to define a username! Adapter shuts down!');
@@ -1067,6 +1110,10 @@ class FbCheckpresence extends utils.Adapter {
     async onUnload(callback) {
         try {
             this.enabled = false;
+            if (this.unsubscribeCredential) {
+                this.unsubscribeCredential().catch(() => {});
+                this.unsubscribeCredential = null;
+            }
             if (this.Fb != null) {
                 this.Fb.exitRequest();
             }
@@ -1244,6 +1291,35 @@ class FbCheckpresence extends utils.Adapter {
         }
     }
 
+    /**
+     * The family member table in the admin sends three messages per row at once. Share a running
+     * host list download and reuse a list read by this function within the last seconds instead of
+     * downloading the full host list from the FRITZ!Box for every single message.
+     */
+    async refreshDeviceListForConfig() {
+        if (!this.Fb) {
+            return;
+        }
+        if (this._configDeviceListRequest) {
+            return this._configDeviceListRequest;
+        }
+        if (this.Fb.deviceList && Date.now() - this._configDeviceListTime < this._CONFIG_DEVICE_LIST_MAX_AGE) {
+            return;
+        }
+        this._configDeviceListRequest = this.Fb.getDeviceList()
+            .then(() => {
+                this._configDeviceListTime = Date.now();
+            })
+            .finally(() => {
+                this._configDeviceListRequest = null;
+            });
+        return this._configDeviceListRequest;
+    }
+
+    /**
+     * @param {boolean} onlyActive - return only active devices
+     * @param {boolean} reread - read a recent host list (see refreshDeviceListForConfig)
+     */
     async getFbDevices(onlyActive = true, reread = true) {
         const devices = [];
 
@@ -1252,7 +1328,7 @@ class FbCheckpresence extends utils.Adapter {
         }
 
         if (reread || !this.Fb.deviceList) {
-            await this.Fb.getDeviceList();
+            await this.refreshDeviceListForConfig();
         }
 
         if (!Array.isArray(this.Fb.deviceList)) {
