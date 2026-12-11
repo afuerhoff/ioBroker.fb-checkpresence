@@ -76,6 +76,8 @@ class FbCheckpresence extends utils.Adapter {
         this.enabled = true;
         this.errorCnt = 0;
         this.Fb = null;
+        /** @type {(() => Promise<void>) | null} stops watching the credential of config.credentialId */
+        this.unsubscribeCredential = null;
         this.tout = null;
         this.suppressMesg = false;
         this.suppressMesgEmptyHostname = false;
@@ -732,6 +734,37 @@ class FbCheckpresence extends utils.Adapter {
     }
 
     /**
+     * Takes user and password from the central credential storage of the admin ("Settings -> Credentials")
+     * instead of the instance configuration and restarts the instance when the credential is changed or deleted
+     *
+     * @param {string} id - ID of the credential, e.g. system.credentials.fritzbox
+     */
+    async useCredential(id) {
+        let credential;
+        try {
+            credential = await utils.Credentials.getCredentials(this, id);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            throw new Error(
+                `Cannot read the credential "${id}": ${message.replace(/\.+$/, '')}. Select another credential or clear the field to use user and password of the instance. Adapter shuts down!`,
+            );
+        }
+        this.unsubscribeCredential = await utils.Credentials.subscribeCredentials(this, id, (_id, changed) => {
+            this.log.info(`The credential "${id}" was ${changed ? 'changed' : 'deleted'} - restarting`);
+            this.restart();
+        });
+        const { login, password } = credential.values;
+        if (typeof login !== 'string' || login === '' || typeof password !== 'string') {
+            throw new Error(
+                `The credential "${id}" has no login and password. Select a credential with login and password. Adapter shuts down!`,
+            );
+        }
+        this.config.username = login;
+        this.config.password = password;
+        this.log.debug(`Using user and password of the credential "${id}"`);
+    }
+
+    /**
      * Is called when databases are connected and adapter received configuration.
      */
     async onReady() {
@@ -739,6 +772,11 @@ class FbCheckpresence extends utils.Adapter {
             // Initialize your adapter here
             const membersFiltered = this.config.familymembers.filter(x => x.enabled == true);
             const familyGroups = this.removeDuplicates(membersFiltered);
+
+            // a credential which cannot be read does not fall back to the hidden user and password of the instance
+            if (this.config.credentialId) {
+                await this.useCredential(this.config.credentialId);
+            }
 
             if (this.config.username === '') {
                 throw new Error('username is empty! You have to define a username! Adapter shuts down!');
@@ -1072,6 +1110,10 @@ class FbCheckpresence extends utils.Adapter {
     async onUnload(callback) {
         try {
             this.enabled = false;
+            if (this.unsubscribeCredential) {
+                this.unsubscribeCredential().catch(() => {});
+                this.unsubscribeCredential = null;
+            }
             if (this.Fb != null) {
                 this.Fb.exitRequest();
             }

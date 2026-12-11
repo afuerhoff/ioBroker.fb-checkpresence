@@ -19,6 +19,8 @@
     "fmTabTableIpaddressLabel": "IP-Adresse",
     "fmTabTableMacaddressLabel": "MAC-Adresse",
     "fmTabTableUsefilterLabel": "Filter verwenden",
+    "mainTabCredentialHelp": "Login aus der zentralen Zugangsdatenverwaltung des Admin (Einstellungen » Zugangsdaten). Ist einer ausgewählt, werden Benutzername und Passwort dieser Instanz nicht verwendet.",
+    "mainTabCredentialLabel": "Zugangsdaten",
     "mainTabDevicelistHelp": "Wählen Sie die FRITZ!Box-Geräte aus, für die Datenpunkte angelegt werden sollen. Geräte, die einen Hostnamen teilen, werden durch einen Satz von Datenpunkten dargestellt; Wenn Sie einen ihrer Einträge auswählen, werden alle Geräte mit diesem Hostnamen einbezogen.",
     "mainTabDevicelistLabel": "Wählen Sie Geräte aus",
     "mainTabDevicesLabel": "FRITZ!Box-Geräte",

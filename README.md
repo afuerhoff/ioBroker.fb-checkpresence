@@ -81,6 +81,8 @@ Enter the IP address or hostname of your FRITZ!Box, together with the username a
 
 The password is stored encrypted by ioBroker and is not saved as plain text. FRITZ!Box usernames and passwords can be up to 32 characters long. See the [AVM recommendations for logging in to a FRITZ!Box](https://avm.de/fileadmin/user_upload/Global/Service/Schnittstellen/Empfehlungen%20zur%20Benutzerfu%CC%88hrung%20bei%20der%20Anmeldung%20an%20einer%20FRITZ%21Box_v1.1.pdf) and AVM's [information about permitted characters](https://service.avm.de/help/de/FRITZ-Box-Fon-WLAN-7490/014/hilfe_zeichen_fuer_kennwoerter).
 
+Instead of entering username and password in the instance, you can select a login of the central credential storage of the admin (`Settings` » `Credentials`, admin 7.9.0 or later) in the field "Credential". Username and password of the instance are then hidden and not used. If the credential cannot be read, the adapter shuts down - it does not fall back to the instance fields. The instance restarts when the credential is changed or deleted.
+
 If the adapter reports connection timeouts, check the username, password, and access rights. The FRITZ!Box may temporarily block a user after repeated unsuccessful login attempts. In that case, check the FRITZ!Box and its logs; a restart may be required to clear the block.
 
 ### SSL
@@ -311,6 +313,7 @@ Contain the member's history for the current day.
 * (afuerhoff) Resolved remaining TypeScript errors in adapter calls, request config, and test types
 * (afuerhoff) Replaced broad date-format utility types with explicit input, return, and unknown-value types
 * (afuerhoff) Initialized guest WLAN data before QR creation and handled missing SSID or passphrase explicitly
+* (Brainbug01) Added: username and password can be selected from the central credential storage of the admin (`Settings` » `Credentials`); requires admin >= 7.9.0
 
 ### 1.5.0 (2026-10-26)
 * (afuerhoff) Adapter requires node.js >= 22 now
