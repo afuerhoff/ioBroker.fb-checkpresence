@@ -2435,55 +2435,40 @@ class FbCheckpresence extends utils.Adapter {
         }
     }
 
-    getHistoryTable(gthis, memb, memberPath, start, end) {
+    async getHistoryTable(gthis, memb, memberPath, start, end) {
         const cfg = this.config.history;
-        return new Promise((resolve, reject) => {
-            gthis.sendTo(
-                cfg,
-                'getHistory',
-                {
-                    id: `${gthis.namespace}` + `.${memberPath}`,
-                    options: {
-                        end: end,
-                        start: start,
-                        ignoreNull: true,
-                        aggregate: 'onchange',
-                    },
-                },
-                function (result1) {
-                    if (result1 == null) {
-                        reject(Error(`can not read history from ${memb} ${result1.error}`));
-                    } else {
-                        const cntActualDay = result1.result.length;
-                        gthis.log.debug(`history cntActualDay: ${cntActualDay}`);
-                        gthis.sendTo(
-                            cfg,
-                            'getHistory',
-                            {
-                                id: `${gthis.namespace}` + `.${memberPath}`,
-                                options: {
-                                    end: end,
-                                    count: cntActualDay + 1,
-                                    ignoreNull: true,
-                                    aggregate: 'onchange',
-                                },
-                            },
-                            function (result) {
-                                if (result == null) {
-                                    reject(Error(`can not read history from ${memb} ${result.error}`));
-                                } else {
-                                    resolve(result);
-                                }
-                            },
-                        );
-                    }
-                },
-            );
+        const id = `${gthis.namespace}` + `.${memberPath}`;
+        const result1 = await gthis.sendToHistory(cfg, 'getHistory', {
+            id: id,
+            options: {
+                end: end,
+                start: start,
+                ignoreNull: true,
+                aggregate: 'onchange',
+            },
         });
+        if (!Array.isArray(result1.result)) {
+            throw new Error(`can not read history from ${memb}: unexpected response from ${cfg}`);
+        }
+        const cntActualDay = result1.result.length;
+        gthis.log.debug(`history cntActualDay: ${cntActualDay}`);
+        const result = await gthis.sendToHistory(cfg, 'getHistory', {
+            id: id,
+            options: {
+                end: end,
+                count: cntActualDay + 1,
+                ignoreNull: true,
+                aggregate: 'onchange',
+            },
+        });
+        if (!Array.isArray(result.result)) {
+            throw new Error(`can not read history from ${memb}: unexpected response from ${cfg}`);
+        }
+        return result;
     }
 
     async getHistoryData(adapter, member, start, end, limit) {
-        return await this.sendToAsync(adapter, 'getHistory', {
+        return await this.sendToHistory(adapter, 'getHistory', {
             id: member,
             options: {
                 end: end,
@@ -2496,7 +2481,17 @@ class FbCheckpresence extends utils.Adapter {
         });
     }
 
-    sendToAsync(adapterNamespace, cmd, options) {
+    /**
+     * Sends a message to the history instance and resolves with its reply.
+     * Must not be named sendToAsync: that would override the adapter method, and
+     * js-controller 8 implements sendTo() with a callback via this.sendToAsync(),
+     * which would recurse endlessly (Maximum call stack size exceeded).
+     *
+     * @param adapterNamespace history instance, e.g. history.0
+     * @param cmd command, e.g. getHistory
+     * @param options message for the command
+     */
+    sendToHistory(adapterNamespace, cmd, options) {
         return new Promise((resolve, reject) => {
             this.sendTo(adapterNamespace, cmd, options, result => {
                 if (!result) {
@@ -2621,7 +2616,7 @@ class FbCheckpresence extends utils.Adapter {
                     currentTime,
                     5000,
                 );
-                if (!histData) {
+                if (!histData || !Array.isArray(histData.result)) {
                     this.log.warn(`history of family member is empty: ${memberID}`);
                     //await this.setStateChangedAsync(memberPath + '.presence', { val: !valPresence, ack: true });
                     //await this._sleep(1000);
