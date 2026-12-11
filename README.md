@@ -283,6 +283,7 @@ Contain the member's history for the current day.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures
 * (Brainbug01) Admin family member table: download the host list once for parallel requests instead of once per field
 * (afuerhoff) Updated the integration test harness to initialize correctly with js-controller 8
 * (afuerhoff) Fixed FRITZ!Box device cleanup scheduling for retention periods longer than 24 days (issue #444)
