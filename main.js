@@ -85,6 +85,9 @@ class FbCheckpresence extends utils.Adapter {
         this._cleanupTimer = null;
         this._cleanupNextRun = null;
         this._cleanupRunning = false;
+        this._CONFIG_DEVICE_LIST_MAX_AGE = 30000;
+        this._configDeviceListRequest = null;
+        this._configDeviceListTime = 0;
     }
 
     /**
@@ -1246,6 +1249,35 @@ class FbCheckpresence extends utils.Adapter {
         }
     }
 
+    /**
+     * The family member table in the admin sends three messages per row at once. Share a running
+     * host list download and reuse a list read by this function within the last seconds instead of
+     * downloading the full host list from the FRITZ!Box for every single message.
+     */
+    async refreshDeviceListForConfig() {
+        if (!this.Fb) {
+            return;
+        }
+        if (this._configDeviceListRequest) {
+            return this._configDeviceListRequest;
+        }
+        if (this.Fb.deviceList && Date.now() - this._configDeviceListTime < this._CONFIG_DEVICE_LIST_MAX_AGE) {
+            return;
+        }
+        this._configDeviceListRequest = this.Fb.getDeviceList()
+            .then(() => {
+                this._configDeviceListTime = Date.now();
+            })
+            .finally(() => {
+                this._configDeviceListRequest = null;
+            });
+        return this._configDeviceListRequest;
+    }
+
+    /**
+     * @param {boolean} onlyActive - return only active devices
+     * @param {boolean} reread - read a recent host list (see refreshDeviceListForConfig)
+     */
     async getFbDevices(onlyActive = true, reread = true) {
         const devices = [];
 
@@ -1254,7 +1286,7 @@ class FbCheckpresence extends utils.Adapter {
         }
 
         if (reread || !this.Fb.deviceList) {
-            await this.Fb.getDeviceList();
+            await this.refreshDeviceListForConfig();
         }
 
         if (!Array.isArray(this.Fb.deviceList)) {
