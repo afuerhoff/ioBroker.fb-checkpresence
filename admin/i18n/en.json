@@ -20,6 +20,8 @@
     "mainTabdateformatHelp": "Specify the date format used in HTML tables. See the <a href='https://www.npmjs.com/package/dateformat#mask-options' target='_blank'>dateformat documentation</a> for available format options.",
     "mainTabIntervalLabel": "Polling interval (seconds)",
     "mainTabIntervalHelp": "Set the polling interval between 10 and 3600 seconds.",
+    "mainTabHostListTimeoutLabel": "Host list timeout (seconds)",
+    "mainTabHostListTimeoutHelp": "Timeout for downloading the FRITZ!Box host list (5–120 seconds). Other FRITZ!Box requests are unaffected.",
     "mainTabfbdevicesLabel": "Create data points for FRITZ!Box devices",
     "mainTabfbdevicesHelp": "Enable this option to create data points for FRITZ!Box devices.",
     "mainTabvalidatortext_ip": "Enter a valid IPv4 or IPv6 address, or hostname.",

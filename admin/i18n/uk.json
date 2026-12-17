@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Створіть точки даних гостьової мережі",
     "mainTabIntervalHelp": "Встановіть інтервал опитування від 10 до 3600 секунд.",
     "mainTabIntervalLabel": "Інтервал опитування (секунди)",
+    "mainTabHostListTimeoutLabel": "Час очікування списку пристроїв (секунди)",
+    "mainTabHostListTimeoutHelp": "Максимальний час завантаження списку пристроїв FRITZ!Box (5–120 секунд). Не впливає на інші запити.",
     "mainTabIpHelp": "Введіть IP-адресу або ім’я хоста вашого FRITZ!Box (наприклад, fritz.box).",
     "mainTabIpLabel": "IP-адреса FRITZ!Box",
     "mainTabLabel": "Основні налаштування",

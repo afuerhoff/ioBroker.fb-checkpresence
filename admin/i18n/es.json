@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Crear puntos de datos de la red de invitados",
     "mainTabIntervalHelp": "Establezca el intervalo de sondeo entre 10 y 3600 segundos.",
     "mainTabIntervalLabel": "Intervalo de sondeo (segundos)",
+    "mainTabHostListTimeoutLabel": "Tiempo de espera de la lista de hosts (segundos)",
+    "mainTabHostListTimeoutHelp": "Tiempo máximo para descargar la lista de hosts de FRITZ!Box (5–120 segundos). No afecta a otras solicitudes.",
     "mainTabIpHelp": "Introduzca la dirección IP o el nombre de host de su FRITZ!Box (p. ej. fritz.box).",
     "mainTabIpLabel": "Dirección IP de su FRITZ!Box",
     "mainTabLabel": "Configuraciones principales",

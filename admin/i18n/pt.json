@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Crie pontos de dados de rede de convidados",
     "mainTabIntervalHelp": "Defina o intervalo de pesquisa entre 10 e 3.600 segundos.",
     "mainTabIntervalLabel": "Intervalo de pesquisa (segundos)",
+    "mainTabHostListTimeoutLabel": "Tempo limite da lista de hosts (segundos)",
+    "mainTabHostListTimeoutHelp": "Tempo máximo para transferir a lista de hosts do FRITZ!Box (5–120 segundos). Não afeta os outros pedidos.",
     "mainTabIpHelp": "Insira o endereço IP ou nome de host do seu FRITZ!Box (por exemplo, fritz.box).",
     "mainTabIpLabel": "Endereço IP do FRITZ!Box",
     "mainTabLabel": "Configurações principais",

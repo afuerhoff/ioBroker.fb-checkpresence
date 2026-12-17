@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Utwórz punkty danych sieci dla gości",
     "mainTabIntervalHelp": "Ustaw interwał odpytywania w zakresie od 10 do 3600 sekund.",
     "mainTabIntervalLabel": "Interwał odpytywania (sekundy)",
+    "mainTabHostListTimeoutLabel": "Limit czasu listy hostów (sekundy)",
+    "mainTabHostListTimeoutHelp": "Maksymalny czas pobierania listy hostów FRITZ!Box (5–120 sekund). Nie wpływa na pozostałe żądania.",
     "mainTabIpHelp": "Wprowadź adres IP lub nazwę hosta swojego FRITZ!Box (np. fritz.box).",
     "mainTabIpLabel": "Adres IP FRITZ!Box",
     "mainTabLabel": "Główne ustawienia",

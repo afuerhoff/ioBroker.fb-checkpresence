@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Crea punti dati di rete ospite",
     "mainTabIntervalHelp": "Impostare l'intervallo di polling tra 10 e 3600 secondi.",
     "mainTabIntervalLabel": "Intervallo di polling (secondi)",
+    "mainTabHostListTimeoutLabel": "Timeout elenco host (secondi)",
+    "mainTabHostListTimeoutHelp": "Tempo massimo per scaricare l'elenco host FRITZ!Box (5–120 secondi). Le altre richieste non sono interessate.",
     "mainTabIpHelp": "Inserisci l'indirizzo IP o il nome host del tuo FRITZ!Box (ad esempio fritz.box).",
     "mainTabIpLabel": "Indirizzo IP del FRITZ!Box",
     "mainTabLabel": "Impostazioni principali",

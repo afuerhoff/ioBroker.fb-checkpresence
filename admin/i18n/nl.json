@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Creëer gastnetwerkdatapunten",
     "mainTabIntervalHelp": "Stel het polling-interval in tussen 10 en 3600 seconden.",
     "mainTabIntervalLabel": "Polling-interval (seconden)",
+    "mainTabHostListTimeoutLabel": "Time-out hostlijst (seconden)",
+    "mainTabHostListTimeoutHelp": "Maximale tijd voor het downloaden van de FRITZ!Box-hostlijst (5–120 seconden). Andere verzoeken worden niet beïnvloed.",
     "mainTabIpHelp": "Voer het IP-adres of de hostnaam van uw FRITZ!Box in (bijvoorbeeld fritz.box).",
     "mainTabIpLabel": "FRITZ!Box IP-adres",
     "mainTabLabel": "Belangrijkste instellingen",

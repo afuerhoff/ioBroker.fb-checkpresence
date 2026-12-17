@@ -94,6 +94,9 @@ If your FRITZ!Box uses a valid certificate from a trusted CA, enable **Verify ce
 ### Polling intervals
 The adapter has separate polling intervals for family members and FRITZ!Box devices. Both can be set between 10 and 3600 seconds. Each polling cycle starts after the previous cycle has finished.
 
+### Host list timeout
+The timeout for downloading the FRITZ!Box host list can be set between 5 and 120 seconds. It defaults to 20 seconds and applies only to the host list download; other FRITZ!Box requests keep their existing timeout.
+
 ### Filter time
 When a family member's status changes to absent, the adapter waits for the configured filter delay and checks the status again. The absent status is set only if the member is still absent. A change to present is applied immediately.
 
@@ -291,6 +294,7 @@ Contain the member's history for the current day.
 * (Brainbug01) Fixed crash with js-controller 8 when history is used: own sendToAsync overrode the adapter method and caused endless recursion (#453)
 * (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures
 * (Brainbug01) Admin family member table: download the host list once for parallel requests instead of once per field
+* (afuerhoff) Added a configurable timeout for downloading the FRITZ!Box host list (5-120 seconds, default 20)
 * (afuerhoff) Updated the integration test harness to initialize correctly with js-controller 8
 * (afuerhoff) Fixed FRITZ!Box device cleanup scheduling for retention periods longer than 24 days (issue #444)
 * (afuerhoff) Fixed legacy `presenceFiltered` states that did not update

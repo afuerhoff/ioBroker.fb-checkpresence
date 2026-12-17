@@ -219,6 +219,7 @@
     "ipaddress": "fritz.box",
     "ssl": true,
     "sslVerifyCertificate": false,
+    "hostListTimeout": 20,
     "interval": 60,
     "interval_seconds": true,
     "intervalFamily": 60,

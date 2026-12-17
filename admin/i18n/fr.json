@@ -29,6 +29,8 @@
     "mainTabGuestLabel": "Créer des points de données de réseau invité",
     "mainTabIntervalHelp": "Définissez l’intervalle d’interrogation entre 10 et 3 600 secondes.",
     "mainTabIntervalLabel": "Intervalle d'interrogation (secondes)",
+    "mainTabHostListTimeoutLabel": "Délai d'attente de la liste des hôtes (secondes)",
+    "mainTabHostListTimeoutHelp": "Délai maximal pour télécharger la liste des hôtes FRITZ!Box (5 à 120 secondes). Les autres requêtes ne sont pas affectées.",
     "mainTabIpHelp": "Saisissez l'adresse IP ou le nom d'hôte de votre FRITZ!Box (par exemple fritz.box).",
     "mainTabIpLabel": "Adresse IP de la FRITZ!Box",
     "mainTabLabel": "Paramètres principaux",

@@ -30,6 +30,7 @@ declare global {
             password: string;
             ssl: boolean;
             sslVerifyCertificate: boolean;
+            hostListTimeout?: number;
             interval: number;
             interval_seconds: boolean;
             intervalFamily: number;
