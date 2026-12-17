@@ -1292,9 +1292,8 @@ class FbCheckpresence extends utils.Adapter {
     }
 
     /**
-     * The family member table in the admin sends three messages per row at once. Share a running
-     * host list download and reuse a list read by this function within the last seconds instead of
-     * downloading the full host list from the FRITZ!Box for every single message.
+     * The admin config normally uses the host list maintained by adapter polling. If it is not
+     * available yet, share one download between the parallel config requests.
      */
     async refreshDeviceListForConfig() {
         if (!this.Fb) {
@@ -1318,7 +1317,7 @@ class FbCheckpresence extends utils.Adapter {
 
     /**
      * @param {boolean} onlyActive - return only active devices
-     * @param {boolean} reread - read a recent host list (see refreshDeviceListForConfig)
+     * @param {boolean} reread - refresh an existing host list before returning it
      */
     async getFbDevices(onlyActive = true, reread = true) {
         const devices = [];
@@ -1394,7 +1393,7 @@ class FbCheckpresence extends utils.Adapter {
                         }
 
                         try {
-                            const devices = await this.getFbDevices(false, true);
+                            const devices = await this.getFbDevices(false, false);
 
                             const options = devices
                                 .filter(device => device.mac)
@@ -1428,7 +1427,7 @@ class FbCheckpresence extends utils.Adapter {
                                 return true;
                             }
 
-                            const devices = await this.getFbDevices(false, true);
+                            const devices = await this.getFbDevices(false, false);
 
                             const device = devices.find(d => d.mac.toLowerCase() === mac.toLowerCase());
 
@@ -1458,7 +1457,7 @@ class FbCheckpresence extends utils.Adapter {
                                 return true;
                             }
 
-                            const devices = await this.getFbDevices(false, true);
+                            const devices = await this.getFbDevices(false, false);
 
                             const device = devices.find(d => d.mac.toLowerCase() === mac.toLowerCase());
 

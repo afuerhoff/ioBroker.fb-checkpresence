@@ -53,7 +53,7 @@ describe('Host list for the admin configuration', () => {
     it('downloads the host list only once for parallel config messages', async () => {
         const { adapter, fb } = harness();
 
-        const results = await Promise.all(Array.from({ length: 9 }, () => adapter.getFbDevices(false, true)));
+        const results = await Promise.all(Array.from({ length: 9 }, () => adapter.getFbDevices(false, false)));
 
         assert.equal(fb.downloads, 1);
         for (const devices of results) {
@@ -62,16 +62,14 @@ describe('Host list for the admin configuration', () => {
         }
     });
 
-    it('reuses a recent host list and reads it again when it is outdated', async () => {
+    it('reuses the host list already loaded by the running adapter', async () => {
         const { adapter, fb } = harness();
-
-        await adapter.getFbDevices(false, true);
-        await adapter.getFbDevices(false, true);
-        assert.equal(fb.downloads, 1);
-
+        fb.deviceList = hostList;
         adapter._configDeviceListTime = Date.now() - 31000;
-        await adapter.getFbDevices(false, true);
-        assert.equal(fb.downloads, 2);
+
+        const devices = await adapter.getFbDevices(false, false);
+        assert.equal(fb.downloads, 0);
+        assert.equal(devices.length, 2);
     });
 
     it('rejects all waiting messages on failure and tries again with the next message', async () => {
@@ -79,8 +77,8 @@ describe('Host list for the admin configuration', () => {
         fb.fail = true;
 
         const results = await Promise.allSettled([
-            adapter.getFbDevices(false, true),
-            adapter.getFbDevices(false, true),
+            adapter.getFbDevices(false, false),
+            adapter.getFbDevices(false, false),
         ]);
         assert.deepEqual(
             results.map(result => result.status),
@@ -89,7 +87,7 @@ describe('Host list for the admin configuration', () => {
         assert.equal(fb.downloads, 1);
 
         fb.fail = false;
-        const devices = await adapter.getFbDevices(false, true);
+        const devices = await adapter.getFbDevices(false, false);
         assert.equal(fb.downloads, 2);
         assert.equal(devices.length, 2);
     });
