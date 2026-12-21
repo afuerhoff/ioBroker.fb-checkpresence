@@ -1,4 +1,9 @@
 # Older changes
+## 1.3.1 (2025-03-02)
+* (afuerhoff) dependencies updated
+* (afuerhoff) bug fixed [#333](https://github.com/afuerhoff/ioBroker.fb-checkpresence/issues/333)
+* (afuerhoff) bug fixed [#305](https://github.com/afuerhoff/ioBroker.fb-checkpresence/issues/305)
+
 ## 1.3.0 (2025-02-14)
 * (afuerhoff) dependencies updated
 * (afuerhoff) eslint setup changed
