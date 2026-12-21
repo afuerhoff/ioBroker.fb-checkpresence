@@ -56,9 +56,10 @@ describe('Filtered presence aggregates', () => {
         adapter.warnDuplicateActiveMacs(first);
         adapter.warnDuplicateActiveMacs(first);
         assert.equal(messages.length, 1);
-        assert.match(messages[0], /HostABC/);
-        assert.match(messages[0], /AA:AA:AA:AA:AA:AA/);
-        assert.match(messages[0], /BB:BB:BB:BB:BB:BB/);
+        assert.match(messages[0], /hostname has multiple active MAC addresses/);
+        assert.match(messages[0], /\*\*:\*\*:\*\*:aa:aa:aa/);
+        assert.match(messages[0], /\*\*:\*\*:\*\*:bb:bb:bb/);
+        assert.doesNotMatch(messages[0], /HostABC|AA:AA:AA:AA:AA:AA|BB:BB:BB:BB:BB:BB/);
         assert.match(messages[0], /expected for devices with multiple network interfaces/);
 
         adapter.warnDuplicateActiveMacs([

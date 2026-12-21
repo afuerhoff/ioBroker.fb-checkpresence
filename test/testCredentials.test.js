@@ -113,6 +113,78 @@ describe('Credential storage of the admin', () => {
         assert.ok(!adapter.logs.some(l => l.message.includes('cred-pass')), 'the password must not be logged');
     });
 
+    it('logs sensitive configuration fields by presence without logging their values', () => {
+        const adapter = harness({
+            credentialId: CRED,
+            username: 'sensitive-user',
+            password: 'sensitive-password',
+            familymembers: [
+                {
+                    enabled: true,
+                    macaddress: '00:11:22:33:44:55',
+                    group: 'sensitive-group',
+                    familymember: 'sensitive-name',
+                    devicename: 'sensitive-hostname',
+                    ipaddress: '192.168.1.25',
+                    usage: 'MAC',
+                    usefilter: false,
+                    comment: 'sensitive-comment',
+                },
+            ],
+        });
+
+        adapter.logConfiguration();
+
+        const messages = adapter.logs.map(log => log.message);
+        const allLogs = messages.join('\n');
+        assert.equal(adapter.getFamilyMemberLabel(adapter.config.familymembers[0]), 'family member #1');
+        assert.ok(messages.includes('configuration ip address: configured'));
+        assert.ok(messages.includes('configuration credential: configured'));
+        assert.ok(messages.includes('configuration user: configured'));
+        assert.ok(messages.includes('configuration password: configured'));
+        assert.ok(
+            messages.some(
+                message =>
+                    message.includes('enabled=true') &&
+                    message.includes('macaddress=configured') &&
+                    message.includes('familymember=configured') &&
+                    message.includes('usage=MAC') &&
+                    message.includes('usefilter=false'),
+            ),
+        );
+        for (const value of [
+            '192.0.2.1',
+            'sensitive-user',
+            'sensitive-password',
+            '00:11:22:33:44:55',
+            'sensitive-group',
+            'sensitive-name',
+            'sensitive-hostname',
+            '192.168.1.25',
+            'sensitive-comment',
+            CRED,
+        ]) {
+            assert.ok(!allLogs.includes(value), `${value} must not be logged`);
+        }
+    });
+
+    it('keeps duplicate-device warnings identifiable without logging raw names or MAC addresses', () => {
+        const adapter = harness({});
+        const items = [
+            { HostName: 'sensitive-device-name', MACAddress: 'AA:BB:CC:11:22:33', Active: '1' },
+            { HostName: 'sensitive-device-name', MACAddress: 'DD:EE:FF:11:22:33', Active: '1' },
+        ];
+
+        adapter.warnDuplicateActiveMacs(items);
+
+        const message = adapter.logs.map(log => log.message).join('\n');
+        assert.ok(message.includes('**:**:cc:11:22:33'));
+        assert.ok(message.includes('**:**:ff:11:22:33'));
+        assert.ok(!message.includes('sensitive-device-name'));
+        assert.ok(!message.includes('AA:BB:CC:11:22:33'));
+        assert.ok(!message.includes('DD:EE:FF:11:22:33'));
+    });
+
     it('restarts when the credential is changed or deleted', async () => {
         const objects = { [CRED]: credentialObject({ login: 'cred-user', password: 'enc:cred-pass' }) };
         const adapter = harness({ credentialId: CRED }, objects);
@@ -125,7 +197,8 @@ describe('Credential storage of the admin', () => {
         adapter.emit('objectChange', CRED, null);
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(adapter.restarts, 2);
-        assert.ok(adapter.logs.some(l => l.message === `The credential "${CRED}" was deleted - restarting`));
+        assert.ok(adapter.logs.some(l => l.message === 'The configured credential was deleted - restarting'));
+        assert.ok(!adapter.logs.some(l => l.message.includes(CRED)), 'the credential ID must not be logged');
 
         await adapter.onUnload(() => {});
         assert.equal(adapter.unsubscribeCredential, null);
@@ -137,9 +210,10 @@ describe('Credential storage of the admin', () => {
         assert.deepEqual(logins, []);
         assert.equal(adapter.stops, 1);
         const warning = adapter.logs.find(
-            l => l.level === 'warn' && l.message.includes(`Cannot read the credential "${CRED}": `),
+            l => l.level === 'warn' && l.message.includes('Cannot read the configured credential: '),
         );
         assert.ok(warning, JSON.stringify(adapter.logs));
+        assert.ok(!warning.message.includes(CRED), 'the credential ID must not be logged');
         assert.ok(!warning.message.includes('..'), 'no double dot');
     });
 
@@ -149,5 +223,28 @@ describe('Credential storage of the admin', () => {
         assert.deepEqual(logins, []);
         assert.equal(adapter.stops, 1);
         assert.ok(adapter.logs.some(l => l.message.includes('has no login and password')));
+    });
+});
+
+describe('Adapter shutdown logging', () => {
+    it('logs expected request cancellations at debug level during shutdown', () => {
+        const adapter = harness({});
+        adapter.enabled = false;
+
+        adapter.errorHandler(new Error('canceled'), 'checkDevices: ');
+
+        assert.deepEqual(adapter.logs, [
+            { level: 'debug', message: 'checkDevices: operation cancelled during adapter shutdown' },
+        ]);
+    });
+
+    it('keeps actual failures at warning level during shutdown', () => {
+        const adapter = harness({});
+        adapter.enabled = false;
+
+        adapter.errorHandler(new Error('connection refused'), 'checkDevices: ');
+
+        assert.equal(adapter.logs[0].level, 'warn');
+        assert.match(adapter.logs[0].message, /connection refused/);
     });
 });

@@ -290,6 +290,8 @@ Contain the member's history for the current day.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (afuerhoff) Reduced sensitive data in logs: sensitive configuration values are reported by configuration status, runtime IP and MAC addresses are partially masked while remaining distinguishable, and raw SOAP response data is omitted from errors
+* (afuerhoff) Log expected request cancellations during adapter shutdown at debug level; keep warnings for actual failures
 * (afuerhoff) Added the `fb-devices.<device>.unreachable` state with the `indicator.maintenance.unreach` role, complementing the existing `active` state (#452)
 * (Brainbug01) Fixed crash with js-controller 8 when history is used: own sendToAsync overrode the adapter method and caused endless recursion (#453)
 * (Brainbug01) Retry mesh list download once on timeout; warn only after 3 consecutive failures

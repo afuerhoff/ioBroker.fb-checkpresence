@@ -13,11 +13,17 @@ const utils = require('@iobroker/adapter-core');
 const fb = require('./lib/fb');
 const filteredPresence = require('./lib/filteredPresence');
 const obj = require('./lib/objects');
-const { matchesIpAddress } = require('./lib/ip');
-const { matchesMacAddress } = require('./lib/mac');
+const { maskIpAddress, matchesIpAddress } = require('./lib/ip');
+const { maskMacAddress, matchesMacAddress } = require('./lib/mac');
 const dateFormat = require('./lib/dateformat/dateformat');
 
 const CLEANUP_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+function configuredStatus(value) {
+    return value !== null && value !== undefined && (typeof value !== 'string' || value.trim() !== '')
+        ? 'configured'
+        : 'not configured';
+}
 
 class Warn extends Error {
     constructor(message) {
@@ -98,6 +104,13 @@ class FbCheckpresence extends utils.Adapter {
      */
     errorHandler(error, title) {
         //if(adapter === null) adapter = this;
+        const errorName = error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
+        const errorMessage =
+            error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
+        if (!this.enabled && /cancel|abort/i.test(`${errorName} ${errorMessage}`)) {
+            this.log.debug(`${title.trimEnd()} operation cancelled during adapter shutdown`);
+            return;
+        }
         if (typeof error === 'string') {
             if (error === undefined) {
                 this.log.warn(`${title} error unknown`);
@@ -233,7 +246,7 @@ class FbCheckpresence extends utils.Adapter {
                                     }
                                 }
                                 await this.delObjectAsync(devices[id]._id);
-                                this.log.info(`device <${devices[id]._id}> successfully deleted`);
+                                this.log.info('Obsolete fb-device object successfully deleted');
                             }
                         }
                     }
@@ -474,6 +487,7 @@ class FbCheckpresence extends utils.Adapter {
         }
 
         const currentWarnings = new Set();
+        const allMacs = items.map(item => item?.MACAddress).filter(value => typeof value === 'string');
         for (const [hostName, macs] of activeHosts) {
             const normalizedMacs = new Map(macs.map(mac => [mac.replace(/[-:.]/g, '').toLowerCase(), mac]));
             const uniqueMacs = [...normalizedMacs.values()].sort((a, b) => a.localeCompare(b));
@@ -484,8 +498,9 @@ class FbCheckpresence extends utils.Adapter {
             const key = `${hostName}\u0000${normalizedKey}`;
             currentWarnings.add(key);
             if (!this.duplicateActiveHostWarnings.has(key)) {
+                const maskedMacs = uniqueMacs.map(mac => this.getMaskedMacAddress(mac, allMacs));
                 this.log.info(
-                    `Potential presence conflict: hostname "${hostName}" has multiple active MAC addresses (${uniqueMacs.join(', ')}). ` +
+                    `Potential presence conflict: hostname has multiple active MAC addresses (${maskedMacs.join(', ')}). ` +
                         'This can be expected for devices with multiple network interfaces. Otherwise, check for MAC randomization or duplicate hostnames.',
                 );
                 this.duplicateActiveHostWarnings.set(key, true);
@@ -516,9 +531,14 @@ class FbCheckpresence extends utils.Adapter {
             let fbDevices = devices.filter(x => x._id.includes(`${this.namespace}` + '.fb-devices.'));
             const warnEmptyHostname = mac => {
                 if (this.suppressMesgEmptyHostname === false) {
-                    this.log.warn(`getAllFbObjects: Hostname of fritzbox device ${mac} is empty!`);
                     this.log.warn(
-                        'getAllFbObjects: To delete this device in the fritzbox please add the device manually in the fritzbox with a hostname and the shown mac-address. After a reboot you can hopefully delete the device.',
+                        `getAllFbObjects: Hostname of fritzbox device with MAC ${this.getMaskedMacAddress(
+                            mac,
+                            items.map(item => item?.MACAddress).filter(value => typeof value === 'string'),
+                        )} is empty!`,
+                    );
+                    this.log.warn(
+                        'getAllFbObjects: To delete this device in the fritzbox please add it manually with a hostname and identify it by the displayed MAC address. After a reboot you can hopefully delete the device.',
                     );
                     this.suppressMesgEmptyHostname = true;
                 }
@@ -745,23 +765,87 @@ class FbCheckpresence extends utils.Adapter {
             credential = await utils.Credentials.getCredentials(this, id);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
+            const safeMessage = id ? message.split(id).join('configured credential') : message;
             throw new Error(
-                `Cannot read the credential "${id}": ${message.replace(/\.+$/, '')}. Select another credential or clear the field to use user and password of the instance. Adapter shuts down!`,
+                `Cannot read the configured credential: ${safeMessage.replace(/\.+$/, '')}. Select another credential or clear the field to use user and password of the instance. Adapter shuts down!`,
             );
         }
         this.unsubscribeCredential = await utils.Credentials.subscribeCredentials(this, id, (_id, changed) => {
-            this.log.info(`The credential "${id}" was ${changed ? 'changed' : 'deleted'} - restarting`);
+            this.log.info(`The configured credential was ${changed ? 'changed' : 'deleted'} - restarting`);
             this.restart();
         });
         const { login, password } = credential.values;
         if (typeof login !== 'string' || login === '' || typeof password !== 'string') {
             throw new Error(
-                `The credential "${id}" has no login and password. Select a credential with login and password. Adapter shuts down!`,
+                'The configured credential has no login and password. Select a credential with login and password. Adapter shuts down!',
             );
         }
         this.config.username = login;
         this.config.password = password;
-        this.log.debug(`Using user and password of the credential "${id}"`);
+        this.log.debug('Using user and password from the configured credential');
+    }
+
+    logConfiguration() {
+        const familyMembers = this.config.familymembers;
+        const enabledMembers = familyMembers.filter(member => member.enabled === true).length;
+
+        this.log.debug(`configuration ip address: ${configuredStatus(this.config.ipaddress)}`);
+        this.log.debug(`configuration credential: ${configuredStatus(this.config.credentialId)}`);
+        this.log.debug(`configuration user: ${configuredStatus(this.config.username)}`);
+        this.log.debug(`configuration password: ${configuredStatus(this.config.password)}`);
+        this.log.debug(`configuration familymembers count: ${enabledMembers} enabled of ${familyMembers.length}`);
+
+        familyMembers.forEach((member, index) => {
+            this.log.debug(
+                `configuration familymember ${index + 1}: enabled=${member.enabled}, ` +
+                    `macaddress=${configuredStatus(member.macaddress)}, ` +
+                    `group=${configuredStatus(member.group)}, ` +
+                    `familymember=${configuredStatus(member.familymember)}, ` +
+                    `devicename=${configuredStatus(member.devicename)}, ` +
+                    `ipaddress=${configuredStatus(member.ipaddress)}, ` +
+                    `usage=${member.usage}, usefilter=${member.usefilter}, ` +
+                    `comment=${configuredStatus(member.comment)}`,
+            );
+        });
+    }
+
+    getKnownHostAddresses(field) {
+        const hostField = field === 'mac' ? 'mac' : 'ip';
+        const deviceField = field === 'mac' ? 'MACAddress' : 'IPAddress';
+        const hosts = Array.isArray(this.hosts) ? this.hosts : [];
+        const hostAddresses = hosts.flatMap(host =>
+            typeof host[hostField] === 'string' ? host[hostField].split(',').map(value => value.trim()) : [],
+        );
+        if (hostAddresses.length > 0) {
+            return hostAddresses;
+        }
+        return Array.isArray(this.Fb?.deviceList)
+            ? this.Fb.deviceList.map(device => device?.[deviceField]).filter(value => typeof value === 'string')
+            : [];
+    }
+
+    getMaskedMacAddress(value, candidates = this.getKnownHostAddresses('mac')) {
+        return maskMacAddress(value, candidates);
+    }
+
+    getMaskedIpAddress(value, candidates = this.getKnownHostAddresses('ip')) {
+        return maskIpAddress(value, candidates);
+    }
+
+    getFamilyMemberLabel(memberRow) {
+        const familyMembers = Array.isArray(this.config.familymembers) ? this.config.familymembers : [];
+        let index = familyMembers.findIndex(member => member === memberRow);
+        if (index === -1 && memberRow && typeof memberRow === 'object') {
+            index = familyMembers.findIndex(
+                member =>
+                    member.macaddress === memberRow.macaddress &&
+                    member.ipaddress === memberRow.ipaddress &&
+                    member.devicename === memberRow.devicename &&
+                    member.group === memberRow.group &&
+                    member.familymember === memberRow.familymember,
+            );
+        }
+        return index === -1 ? 'family member' : `family member #${index + 1}`;
     }
 
     /**
@@ -800,18 +884,17 @@ class FbCheckpresence extends utils.Adapter {
             this.log.info(
                 `start ` +
                     `${this.namespace}` +
-                    `: ${this.Fb.modelName} version: ${this.Fb.version} ip-address: "${
-                        this.config.ipaddress
-                    }" - interval devices: ${this.config.interval} s` +
+                    `: ${this.Fb.modelName} version: ${this.Fb.version} ip-address: ${configuredStatus(
+                        this.config.ipaddress,
+                    )} - interval devices: ${this.config.interval} s` +
                     ` - interval members: ${this.config.intervalFamily} s`,
             );
-            this.config.username === '' || this.config.username === null
-                ? this.log.warn('please insert a user for full functionality')
-                : this.log.debug(`configuration user: <${this.config.username}>`);
+            if (this.config.username === '' || this.config.username === null) {
+                this.log.warn('please insert a user for full functionality');
+            }
+            this.logConfiguration();
             this.log.debug(`configuration history: <${this.config.history}>`);
             this.log.debug(`configuration dateformat: <${this.config.dateformat}>`);
-            this.log.debug(`configuration familymembers count: ${membersFiltered.length}`);
-            this.log.debug(`configuration familymembers: ${JSON.stringify(this.config.familymembers)}`);
             this.log.debug(`configuration fb-devices ${this.config.fbdevices}`);
             this.log.debug(`configuration mesh info: ${this.config.meshinfo}`);
             this.log.debug(`configuration whitelist: ${this.config.enableWl}`);
@@ -900,22 +983,19 @@ class FbCheckpresence extends utils.Adapter {
 
             //create new configuration items -> workaround for older versions
             for (let i = 0; i < this.config.familymembers.length; i++) {
+                const familyMemberLabel = `family member #${i + 1}`;
                 if (this.config.familymembers[i].usefilter == undefined) {
-                    this.log.warn(
-                        `${this.config.familymembers[i].familymember} usefilter is undefined! Changed to false`,
-                    );
+                    this.log.warn(`${familyMemberLabel} usefilter is undefined! Changed to false`);
                     adapterObj.native.familymembers[i].usefilter = false;
                     adapterObjChanged = true;
                 }
                 if (this.config.familymembers[i].group == undefined) {
-                    this.log.warn(`${this.config.familymembers[i].familymember} group is undefined! Changed to ""`);
+                    this.log.warn(`${familyMemberLabel} group is undefined! Changed to ""`);
                     adapterObj.native.familymembers[i].group = '';
                     adapterObjChanged = true;
                 }
                 if (this.config.familymembers[i].devicename == undefined) {
-                    this.log.warn(
-                        `${this.config.familymembers[i].familymember} devicename is undefined! Changed to ""`,
-                    );
+                    this.log.warn(`${familyMemberLabel} devicename is undefined! Changed to ""`);
                     adapterObj.native.familymembers[i].devicename = '';
                     adapterObjChanged = true;
                 }
@@ -933,9 +1013,7 @@ class FbCheckpresence extends utils.Adapter {
                         adapterObj.native.familymembers[i].usage = 'MAC';
                     }
                     this.log.warn(
-                        `${this.config.familymembers[i].familymember} usage is undefined! Changed to ${
-                            adapterObj.native.familymembers[i].usage
-                        }`,
+                        `family member #${i + 1} usage is undefined! Changed to ${adapterObj.native.familymembers[i].usage}`,
                     );
                     adapterObjChanged = true;
                 }
@@ -1188,15 +1266,20 @@ class FbCheckpresence extends utils.Adapter {
 
                 //Enable/disable Internet
                 if (id.includes('disabled') && !state.ack && fb.DISALLOWWANACCESSBYIP && fb.GETWANACCESSBYIP) {
-                    this.log.info(`state ${id} changed: ${state.val} (ack = ${state.ack})`);
-
                     // IP-Adresse des Geräts holen
                     const ipId = `${id.replace('.disabled', '')}.ipaddress`;
                     const ipaddress = await this.getStateAsync(ipId);
+                    const maskedIp =
+                        ipaddress && typeof ipaddress.val === 'string'
+                            ? this.getMaskedIpAddress(ipaddress.val)
+                            : 'not available';
+                    this.log.info(
+                        `device with IP address ${maskedIp} state changed: ${state.val} (ack = ${state.ack})`,
+                    );
                     const val = state.val ? '1' : '0';
 
                     if (!ipaddress || ipaddress.val === '') {
-                        throw { name: `onStateChange ${id}`, message: 'Cannot change state. IP address is empty!' };
+                        throw { name: 'onStateChange', message: 'Cannot change state. IP address is empty!' };
                     }
 
                     const soapResult = await fb.soapAction(
@@ -1211,7 +1294,7 @@ class FbCheckpresence extends utils.Adapter {
 
                     if (!soapResult) {
                         throw {
-                            name: `onStateChange ${id}`,
+                            name: 'onStateChange',
                             message: `Cannot change state: ${JSON.stringify(soapResult)}`,
                         };
                     }
@@ -1222,9 +1305,9 @@ class FbCheckpresence extends utils.Adapter {
 
                     if (newDisallow === state.val) {
                         this.setState(id, { val: newDisallow, ack: true });
-                        this.log.info(`state ${id} changed: ${state.val} (ack = true)`);
+                        this.log.info(`device with IP address ${maskedIp} state changed: ${state.val} (ack = true)`);
                     } else {
-                        this.log.warn(`state ${id} changed: ${state.val} (ack = false)`);
+                        this.log.warn(`device with IP address ${maskedIp} state changed: ${state.val} (ack = false)`);
                     }
                 }
 
@@ -1278,7 +1361,7 @@ class FbCheckpresence extends utils.Adapter {
                 }
             } else {
                 // The state was deleted
-                this.log.debug(`state ${id} deleted`);
+                this.log.debug('state deleted');
             }
         } catch (error) {
             if (error.message == 'DisconnectInProgress') {
@@ -1286,7 +1369,7 @@ class FbCheckpresence extends utils.Adapter {
                 this.log.info('Fritzbox reconnect in progress');
                 await this._sleep(5000);
             } else {
-                this.log.error(`onStateChange: ${error.name} ${error.message}`);
+                this.log.error(`onStateChange: ${error.message || String(error)}`);
             }
         }
     }
@@ -1407,7 +1490,9 @@ class FbCheckpresence extends utils.Adapter {
 
                             this.sendTo(obj.from, obj.command, options, obj.callback);
                         } catch (error) {
-                            this.log.warn(`getDevicesForConfig ERROR: ${error.stack || error.message}`);
+                            this.log.warn(
+                                `getDevicesForConfig ERROR: ${error instanceof Error ? error.name : 'unknown error'}`,
+                            );
                             reply([]);
                         }
 
@@ -1433,11 +1518,18 @@ class FbCheckpresence extends utils.Adapter {
 
                             const result = device?.name ? [{ value: device.name, label: device.name }] : [];
 
-                            this.log.debug(`getDeviceNameForConfig ${mac}: ${JSON.stringify(result)}`);
+                            this.log.debug(
+                                `getDeviceNameForConfig MAC ${this.getMaskedMacAddress(
+                                    mac,
+                                    devices.map(device => device.mac),
+                                )}: hostname ${configuredStatus(device?.name)}`,
+                            );
 
                             this.sendTo(obj.from, obj.command, result, obj.callback);
                         } catch (error) {
-                            this.log.warn(`getDeviceNameForConfig ERROR: ${error.stack || error.message}`);
+                            this.log.warn(
+                                `getDeviceNameForConfig ERROR: ${error instanceof Error ? error.name : 'unknown error'}`,
+                            );
                             this.sendTo(obj.from, obj.command, [], obj.callback);
                         }
 
@@ -1467,7 +1559,9 @@ class FbCheckpresence extends utils.Adapter {
 
                             this.sendTo(obj.from, obj.command, result, obj.callback);
                         } catch (error) {
-                            this.log.warn(`getDeviceIpForConfig ERROR: ${error.stack || error.message}`);
+                            this.log.warn(
+                                `getDeviceIpForConfig ERROR: ${error instanceof Error ? error.name : 'unknown error'}`,
+                            );
                             this.sendTo(obj.from, obj.command, [], obj.callback);
                         }
 
@@ -1511,7 +1605,7 @@ class FbCheckpresence extends utils.Adapter {
                         return true;
                     }
                     case 'addDeviceToWhitelist': {
-                        let hostName = obj.message.hostname;
+                        const hostName = obj.message.hostname;
                         if (this.Fb) {
                             //check, if the mac is in the fritzbox devicelist
                             const hosts = this.hosts;
@@ -1520,11 +1614,13 @@ class FbCheckpresence extends utils.Adapter {
                             }
                             const host = hosts.filter(x => x.hnOrg == hostName); //find fb-device
                             if (host.length === 0) {
-                                throw new Error(
-                                    `sendTo addDeviceToWhitelist: Cannot find device ${hostName} in fritzbox!`,
-                                );
+                                throw new Error('sendTo addDeviceToWhitelist: Cannot find device in fritzbox!');
                             }
                             const macs = host[0].mac.split(', ');
+                            const maskedMac = this.getMaskedMacAddress(
+                                obj.message.mac,
+                                hosts.flatMap(entry => (typeof entry.mac === 'string' ? entry.mac.split(', ') : [])),
+                            );
                             let count = 0;
                             for (let m = 0; m < macs.length; m++) {
                                 if (obj.message.mac == macs[m]) {
@@ -1532,11 +1628,8 @@ class FbCheckpresence extends utils.Adapter {
                                 }
                             }
                             if (count == 0) {
-                                throw new Error(
-                                    `sendTo addDeviceToWhitelist: Cannot find device ${hostName} with ${obj.message.mac} in fritzbox!`,
-                                );
+                                throw new Error('sendTo addDeviceToWhitelist: Cannot find MAC address in fritzbox!');
                             }
-                            hostName = hostName.replace(this.FORBIDDEN_CHARS, '-');
                             //check, if the mac is always in whitelist
                             let adapterObj = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
                             if (!adapterObj) {
@@ -1545,7 +1638,7 @@ class FbCheckpresence extends utils.Adapter {
                             const wl = adapterObj.native.whitelist.filter(x => x.white_macaddress == obj.message.mac);
                             if (wl.length > 0) {
                                 throw new Error(
-                                    `sendTo addDeviceToWhitelist: Device ${hostName} with ${obj.message.mac} is already in the whitelist!`,
+                                    `sendTo addDeviceToWhitelist: Device with MAC ${maskedMac} is already in the whitelist!`,
                                 );
                             }
                             if (wl.length == 0) {
@@ -1554,7 +1647,9 @@ class FbCheckpresence extends utils.Adapter {
                                     white_macaddress: obj.message.mac,
                                 });
                                 await this.setForeignObject(`system.adapter.${this.namespace}`, adapterObj);
-                                this.log.info(`sendTo addDeviceToWhitelist: Device ${hostName} is added to whitelist`);
+                                this.log.info(
+                                    `sendTo addDeviceToWhitelist: Device with MAC ${maskedMac} added to whitelist`,
+                                );
                             }
                         }
                         return true;
@@ -1638,7 +1733,12 @@ class FbCheckpresence extends utils.Adapter {
                                 }
                                 if (found == false) {
                                     //old interfaces
-                                    this.log.debug(`Interface not found: ${hostCh[c]._id}`);
+                                    this.log.debug(
+                                        `Interface data not found for device with MAC ${this.getMaskedMacAddress(
+                                            hosts[i]['mac'],
+                                            hosts.map(host => host.mac),
+                                        )}`,
+                                    );
                                     if (
                                         Number.isInteger(
                                             parseInt(
@@ -1693,7 +1793,12 @@ class FbCheckpresence extends utils.Adapter {
                                 }
                                 if (found == false) {
                                     //new interfaces
-                                    this.log.info(`New interface found: ${hostName}.${ifNewName}`);
+                                    this.log.info(
+                                        `New interface found for device with MAC ${this.getMaskedMacAddress(
+                                            hosts[i]['mac'],
+                                            hosts.map(host => host.mac),
+                                        )} (interface type: ${ifType})`,
+                                    );
                                 }
                                 await obj.createMeshObject(this, hostName, ifNewName, this.enabled, true);
                             }
@@ -1789,7 +1894,12 @@ class FbCheckpresence extends utils.Adapter {
                         } else {
                             //host not in meshlist
                             for (const c in hostCh) {
-                                this.log.debug(`Host not in mesh list: ${hostCh[c]._id}`);
+                                this.log.debug(
+                                    `Host with MAC ${this.getMaskedMacAddress(
+                                        hosts[i]['mac'],
+                                        hosts.map(host => host.mac),
+                                    )} not in mesh list`,
+                                );
                                 //delete channel with number
                                 if (
                                     Number.isInteger(
@@ -2008,7 +2118,13 @@ class FbCheckpresence extends utils.Adapter {
                         });
                         guests += guests == '' ? hosts[i]['hn'] : `, ${hosts[i]['hn']}`;
                         this.log.debug(
-                            `getDeviceInfo active guest: ${hosts[i]['hn']} ${hosts[i]['ip']} ${hosts[i]['mac']}`,
+                            `getDeviceInfo active guest: IP ${this.getMaskedIpAddress(
+                                hosts[i]['ip'],
+                                hosts.map(host => host.ip),
+                            )}, MAC ${this.getMaskedMacAddress(
+                                hosts[i]['mac'],
+                                hosts.map(host => host.mac),
+                            )}`,
                         );
                         guestCnt += 1;
                     }
@@ -2120,7 +2236,12 @@ class FbCheckpresence extends utils.Adapter {
                             });
                         }
                     } else {
-                        this.log.debug(`getDeviceInfo: hostname is empty -> mac: ${mac}`);
+                        this.log.debug(
+                            `getDeviceInfo: hostname is empty -> MAC ${this.getMaskedMacAddress(
+                                mac,
+                                hosts.map(host => host.mac),
+                            )}`,
+                        );
                     }
                 }
             }
@@ -2164,10 +2285,11 @@ class FbCheckpresence extends utils.Adapter {
 
     async getActive(memberRow) {
         const member = memberRow.familymember;
+        const memberLabel = this.getFamilyMemberLabel(memberRow);
         try {
             const fb = this.Fb;
             if (!fb) {
-                throw new Error(`Cannot determine presence for ${member}: Fritzbox connection is unavailable`);
+                throw new Error(`Cannot determine presence for ${memberLabel}: Fritzbox connection is unavailable`);
             }
             const hosts = this.hosts;
             //const memberPath = memberRow.group == '' ? member : 'familyMembers.' + memberRow.group + '.' + member;
@@ -2266,7 +2388,7 @@ class FbCheckpresence extends utils.Adapter {
                                         }
                                     });
                                     throw new Warn(
-                                        `The configured IP address for member ${member} was not found in the Fritzbox. Please enter a valid IP address!`,
+                                        `The configured IP address for ${memberLabel} was not found in the Fritzbox. Please enter a valid IP address!`,
                                     );
                                 }
                             }
@@ -2284,9 +2406,7 @@ class FbCheckpresence extends utils.Adapter {
                                     }
                                 });
                                 throw new Warn(
-                                    `The configured ip-address for ${
-                                        member
-                                    } is empty. Please insert a valid ip-address!`,
+                                    `The configured IP address for ${memberLabel} is empty. Please enter a valid IP address!`,
                                 );
                             }
                         }
@@ -2311,9 +2431,7 @@ class FbCheckpresence extends utils.Adapter {
                                         }
                                     });
                                     throw Error(
-                                        `The configured hostname for member ${
-                                            member
-                                        } was not found in the fritzbox. Please insert a valid hostname!`,
+                                        `The configured hostname for ${memberLabel} was not found in the fritzbox. Please enter a valid hostname!`,
                                     );
                                 }
                             }
@@ -2331,7 +2449,7 @@ class FbCheckpresence extends utils.Adapter {
                                     }
                                 });
                                 throw Error(
-                                    `The configured hostname for ${member} is empty. Please insert a valid hostname!`,
+                                    `The configured hostname for ${memberLabel} is empty. Please enter a valid hostname!`,
                                 );
                             }
                         }
@@ -2366,9 +2484,7 @@ class FbCheckpresence extends utils.Adapter {
                                     }
                                 });
                                 throw new Warn(
-                                    `The configured mac-address for member ${
-                                        member
-                                    } is empty. Please insert a valid mac-address!`,
+                                    `The configured MAC address for ${memberLabel} is empty. Please enter a valid MAC address!`,
                                 );
                             }
                         }
@@ -2399,9 +2515,7 @@ class FbCheckpresence extends utils.Adapter {
                                         }
                                     });
                                     throw Error(
-                                        `The configured ip-address for ${
-                                            member
-                                        } is empty. Please insert a valid ip-address!`,
+                                        `The configured IP address for ${memberLabel} is empty. Please enter a valid IP address!`,
                                     );
                                 }
                             }
@@ -2420,7 +2534,7 @@ class FbCheckpresence extends utils.Adapter {
                                     return x;
                                 }
                             });
-                            throw Error(`The feature hostname is not supported for ${member}!`);
+                            throw Error(`The feature hostname is not supported for ${memberLabel}!`);
                         }
                         break;
                     default:
@@ -2430,9 +2544,9 @@ class FbCheckpresence extends utils.Adapter {
             return active;
         } catch (error) {
             if (error.name.includes('NoSuchEntryInArray')) {
-                this.errorHandler('Cannot find device in fritzbox', `getActive ${member}: `);
+                this.errorHandler('Cannot find device in fritzbox', `getActive ${memberLabel}: `);
             } else {
-                this.errorHandler(error, `getActive${member}: `);
+                this.errorHandler(error, `getActive ${memberLabel}: `);
             }
             return false;
         }
@@ -2517,6 +2631,7 @@ class FbCheckpresence extends utils.Adapter {
     async calcMemberAttributesNew(memberRow, index, newActive, dnow, presence) {
         let filteredActive = memberRow.usefilter === true && newActive !== true ? null : newActive;
         const member = memberRow.familymember; //name of member
+        const memberLabel = this.getFamilyMemberLabel(memberRow);
         let memberPath = '';
         let historyPath = '';
         let dPoint = null;
@@ -2620,7 +2735,7 @@ class FbCheckpresence extends utils.Adapter {
                     5000,
                 );
                 if (!histData || !Array.isArray(histData.result)) {
-                    this.log.warn(`history of family member is empty: ${memberID}`);
+                    this.log.warn(`History of ${memberLabel} is empty`);
                     //await this.setStateChangedAsync(memberPath + '.presence', { val: !valPresence, ack: true });
                     //await this._sleep(1000);
                     //await this.setStateChangedAsync(memberPath + '.presence', { val: valPresence, ack: true });
@@ -2666,7 +2781,7 @@ class FbCheckpresence extends utils.Adapter {
                         let comming = null;
                         let going = null;
 
-                        this.log.debug(`No history entries in range for ${memberID}; using current state fallback`);
+                        this.log.debug(`No history entries in range for ${memberLabel}; using current state fallback`);
 
                         await this.setStateChangedAsync(`${memberPath}.presenceFiltered`, {
                             val: currentStateVal,
@@ -2907,6 +3022,7 @@ class FbCheckpresence extends utils.Adapter {
     async calcMemberAttributes(memberRow, index, newActive, dnow, presence) {
         try {
             const member = memberRow.familymember;
+            const memberLabel = this.getFamilyMemberLabel(memberRow);
             let memberPath = '';
             let historyPath = '';
             let dPoint = null;
@@ -2976,7 +3092,7 @@ class FbCheckpresence extends utils.Adapter {
                     }
                     if (curVal.val == false) {
                         //signal changing to true
-                        this.log.info(`newActive ${member} ${newActive}`);
+                        this.log.info(`${memberLabel} presence changed: ${newActive ? 'present' : 'absent'}`);
                         await this.setStateChangedAsync(`${memberPath}.comming`, { val: dnow.toString(), ack: true });
                         comming = dnow;
                     }
@@ -2999,7 +3115,7 @@ class FbCheckpresence extends utils.Adapter {
                     }
                     if (curVal.val == true) {
                         //signal changing to false
-                        this.log.info(`newActive ${member} ${newActive}`);
+                        this.log.info(`${memberLabel} presence changed: ${newActive ? 'present' : 'absent'}`);
                         await this.setStateChangedAsync(`${memberPath}.going`, { val: dnow.toString(), ack: true });
                         going = dnow;
                     }
@@ -3040,7 +3156,7 @@ class FbCheckpresence extends utils.Adapter {
                     dateFormat(going, this.config.dateformat),
                 ]);
             } else {
-                throw Error(`object ${member} does not exist!`);
+                throw Error(`Object for ${memberLabel} does not exist!`);
             }
 
             if (presence != null) {
@@ -3052,7 +3168,6 @@ class FbCheckpresence extends utils.Adapter {
                 const start = midnight.getTime();
                 let lastVal = null;
                 let lastValCheck = false;
-                const memb = member;
                 if (this.config.history != '' && this.historyAlive?.val === true) {
                     if (
                         dPoint &&
@@ -3060,15 +3175,15 @@ class FbCheckpresence extends utils.Adapter {
                         dPoint.common.custom[this.config.history]?.enabled == true
                     ) {
                         try {
-                            const result = await this.getHistoryTable(this, memb, historyPath, start, end);
+                            const result = await this.getHistoryTable(this, memberLabel, historyPath, start, end);
                             if (!result) {
-                                throw Error(`Can not get history items of member ${memb}`);
+                                throw Error(`Cannot get history items for ${memberLabel}`);
                             }
                             let htmlHistory = this.HTML_HISTORY;
                             const jsonHistory = [];
                             let bfirstFalse = false;
                             let firstFalse = midnight;
-                            this.log.debug(`history ${memb} cntHistory: ${result.result.length}`);
+                            this.log.debug(`History entries for ${memberLabel}: ${result.result.length}`);
                             //let cnt = 0;
 
                             let i = 0;
@@ -3102,7 +3217,9 @@ class FbCheckpresence extends utils.Adapter {
                                             //if no lastVal exists
                                             lastVal = presence.val;
                                             lastValCheck = true;
-                                            this.log.debug(`${memb}: No history item before this day is available`);
+                                            this.log.debug(
+                                                `No history item before this day is available for ${memberLabel}`,
+                                            );
                                         } else {
                                             if (lastVal == false && lastValCheck == true) {
                                                 absent = Math.round((hTime.getTime() - midnight.getTime()) / 1000 / 60);
@@ -3155,7 +3272,7 @@ class FbCheckpresence extends utils.Adapter {
                             throw Error(err);
                         }
                     } else {
-                        this.log.info(`History from ${memb} not enabled`);
+                        this.log.info(`History for ${memberLabel} is not enabled`);
                     }
                 } else {
                     //history enabled
@@ -3165,7 +3282,7 @@ class FbCheckpresence extends utils.Adapter {
                     await this.setStateChangedAsync(`${memberPath}.absent.sum_day`, { val: -1, ack: true });
                 }
             } else {
-                this.log.warn(`can not get active state from member ${member}`);
+                this.log.warn(`Cannot get active state for ${memberLabel}`);
             }
             return presence;
         } catch (error) {
@@ -3351,7 +3468,9 @@ class FbCheckpresence extends utils.Adapter {
                         //member enabled in configuration settings and service is supported
                         const newActive = groupMembers[k].newVal;
                         if (trigger === true) {
-                            this.log.info(`triggerPresence: State ${memberRow.familymember} ${newActive}`);
+                            this.log.info(
+                                `triggerPresence: ${this.getFamilyMemberLabel(memberRow)} state ${newActive}`,
+                            );
                         }
                         if (newActive != null && !this.config.newfilter) {
                             await this.calcMemberAttributes(memberRow, k, newActive, dnow, presence);
