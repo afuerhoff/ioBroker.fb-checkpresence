@@ -162,6 +162,24 @@ describe('Filtered presence aggregates', () => {
             assert.equal(states.get('familyMembers.Downstairs.absenceAllFiltered').val, true);
             assert.equal(states.get(`${prefix}presence`).val, false); // original raw output unchanged
         });
+        for (const group of ['', 'Upstairs']) {
+            it(`creates every parent object of a family member before its children (compatibility=${compatibility}, group="${group}")`, async () => {
+                const {adapter, definitions} = harness(compatibility);
+                adapter.getObjectAsync = async id => definitions.get(id) || null;
+                adapter.log.warn = () => {};
+                adapter.config.history = '';
+                const members = [{enabled: true, familymember: 'A', group}];
+                await objects.createMemberObjects(adapter, members, [group], adapter.adapterStates, adapter.memberStates, adapter.config, '', true, {val: false});
+                const ids = [...definitions.keys()];
+                for (const id of ids) {
+                    const parent = id.substring(0, id.lastIndexOf('.'));
+                    assert.ok(!parent || (definitions.has(parent) && ids.indexOf(parent) < ids.indexOf(id)), id);
+                }
+                const member = group ? `familyMembers.${group}.A` : compatibility ? 'A' : 'familyMembers.A';
+                assert.equal(definitions.get(`${member}.absent`).type, 'folder');
+                assert.equal(definitions.get(`${member}.present`).type, 'folder');
+            });
+        }
         it(`creates aggregate objects even when all people have named groups (compatibility=${compatibility})`, async () => {
             const {adapter, definitions} = harness(compatibility);
             // Report no pre-existing objects so the real object creation path is exercised.
