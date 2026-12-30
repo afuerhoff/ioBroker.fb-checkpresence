@@ -40,7 +40,7 @@ function entry(name, nr, options = {}) {
 /**
  * @param {object[]} deviceList - Host list of the FRITZ!Box
  * @param {string[]} [known] - Hostnames that exist as fb-devices already
- * @returns {Promise<{ json: object[], html: string, states: Map<string, any>, hosts: object[] }>} written guest states
+ * @returns {Promise<{ json: object[], html: string, states: Map<string, any>, hosts: object[], adapter: any }>} written guest states
  */
 async function run(deviceList, known = deviceList.map(item => item.HostName)) {
     const states = new Map();
@@ -76,6 +76,7 @@ async function run(deviceList, known = deviceList.map(item => item.HostName)) {
         html: states.get('guest.listHtml'),
         states,
         hosts: adapter.hosts,
+        adapter,
     };
 }
 
@@ -112,6 +113,14 @@ describe('Guest devices', () => {
         const { json, states } = await run([entry('phone', 1, { Active: '0' }), entry('phone', 2)]);
         assert.deepEqual(json, [row('phone', 2)]);
         assert.equal(states.get('guest.count'), 1);
+        assert.equal(states.get('guest.presence'), true);
+    });
+
+    it('counts an active guest without an IP address', async () => {
+        const { json, states } = await run([entry('phone', 1, { Active: '0' }), entry('phone', 2, { IPAddress: '' })]);
+        assert.deepEqual(json, [{ ...row('phone', 2), 'IP-Address': '' }]);
+        assert.equal(states.get('guest.count'), 1);
+        assert.equal(states.get('guest.presence'), true);
     });
 
     it('lists only the guest, if a device of the home network has the same hostname', async () => {
@@ -151,6 +160,16 @@ describe('Guest devices', () => {
             entry('tablet', 3, { 'X_AVM-DE_Disallow': '1' }),
         ]);
         assert.deepEqual(json, [row('pc', 1, true), row('phone', 2, false), row('tablet', 3, true)]);
+    });
+
+    it('keeps the guests, if the host list could not be loaded', async () => {
+        const { adapter, states } = await run([entry('phone', 1), entry('phone', 2)]);
+        states.clear();
+        adapter.Fb.deviceList = null;
+        await adapter.getAllFbObjects();
+        await adapter.getDeviceInfo();
+        assert.equal(states.get('guest.count'), 2);
+        assert.equal(states.get('guest.presence'), true);
     });
 
     it('keeps one merged entry per hostname in fb-devices', async () => {
