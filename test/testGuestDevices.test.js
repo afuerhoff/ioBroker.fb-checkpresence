@@ -102,6 +102,12 @@ describe('Guest devices', () => {
         assert.ok(html.includes('<tr><td>phone</td><td>192.0.2.3</td><td>02:00:00:00:00:03</td></tr>'));
     });
 
+    it('lists new guests with the same hostname individually, if there is no fb-device yet', async () => {
+        const { json, states } = await run([entry('phone', 1), entry('phone', 2)], []);
+        assert.deepEqual(json, [row('phone', 1), row('phone', 2)]);
+        assert.equal(states.get('guest.count'), 2);
+    });
+
     it('does not list an inactive guest with the hostname of an active one', async () => {
         const { json, states } = await run([entry('phone', 1, { Active: '0' }), entry('phone', 2)]);
         assert.deepEqual(json, [row('phone', 2)]);

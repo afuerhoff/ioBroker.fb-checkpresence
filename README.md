@@ -290,7 +290,7 @@ Contain the member's history for the current day.
 
 ## Changelog
 ### **WORK IN PROGRESS**
-* (Brainbug01) Guest devices with the same hostname are listed and counted individually; inactive ones are no longer listed
+* (Brainbug01) Active guest devices with the same hostname are listed and counted individually; `disabled` in `guest.listJson` shows the value of the guest itself
 
 ### 1.6.0 (2026-12-21)
 * (afuerhoff) Reduced sensitive data in logs: sensitive configuration values are reported by configuration status, runtime IP and MAC addresses are partially masked while remaining distinguishable, and raw SOAP response data is omitted from errors
