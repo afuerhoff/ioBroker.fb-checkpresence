@@ -597,6 +597,7 @@ class FbCheckpresence extends utils.Adapter {
                             ip: ip,
                             active: active,
                             data: active == true ? itemActive[0] : items[i],
+                            devices: item,
                             interfaceType: active == true ? itemActive[0]['InterfaceType'] : items[i]['InterfaceType'],
                             speed:
                                 active == true
@@ -653,6 +654,7 @@ class FbCheckpresence extends utils.Adapter {
                             ip: ip,
                             active: active,
                             data: active == true ? itemActive[0] : items[i],
+                            devices: item,
                             interfaceType: active == true ? itemActive[0]['InterfaceType'] : items[i]['InterfaceType'],
                             speed:
                                 active == true
@@ -2073,6 +2075,27 @@ class FbCheckpresence extends utils.Adapter {
         }
     }
 
+    /**
+     * Devices with the same hostname are merged to one host, so the guests are taken from the entries of the FRITZ!Box.
+     *
+     * @param {{ data: Record<string, string>, devices?: Record<string, string>[] }} host - Host of getAllFbObjects
+     * @returns {Record<string, string>[]} active guest devices of the host, one entry per MAC address
+     */
+    getActiveGuestDevices(host) {
+        const macs = new Set();
+        return (host.devices || [host.data]).filter(device => {
+            if (device['X_AVM-DE_Guest'] !== '1' || device['Active'] != '1') {
+                return false;
+            }
+            const mac = String(device['MACAddress'] || '').toUpperCase();
+            if (mac !== '' && macs.has(mac)) {
+                return false;
+            }
+            macs.add(mac);
+            return true;
+        });
+    }
+
     async getDeviceInfo() {
         try {
             const hosts = this.hosts;
@@ -2107,22 +2130,24 @@ class FbCheckpresence extends utils.Adapter {
                 const includeFbDevice = this.config.fbdevices === true && this.enabled === true && selectedForFbDevices;
                 let deviceType = '-';
                 if (hosts[i]['data'] != null) {
-                    if (hosts[i]['data']['X_AVM-DE_Guest'] === '1' && hosts[i]['active'] === true) {
+                    for (const guest of this.getActiveGuestDevices(hosts[i])) {
                         //active guests
-                        htmlRow += this.createHTMLTableRow([hosts[i]['hn'], hosts[i]['ip'], hosts[i]['mac']]); //guests table
+                        const guestIp = guest['IPAddress'];
+                        const guestMac = guest['MACAddress'];
+                        htmlRow += this.createHTMLTableRow([hosts[i]['hn'], guestIp, guestMac]); //guests table
                         jsonRow.push({
                             Hostname: hosts[i]['hn'],
-                            'IP-Address': hosts[i]['ip'],
-                            'MAC-Address': hosts[i]['mac'],
-                            disabled: disabled,
+                            'IP-Address': guestIp,
+                            'MAC-Address': guestMac,
+                            disabled: guest['X_AVM-DE_Disallow'] === '1',
                         });
                         guests += guests == '' ? hosts[i]['hn'] : `, ${hosts[i]['hn']}`;
                         this.log.debug(
                             `getDeviceInfo active guest: IP ${this.getMaskedIpAddress(
-                                hosts[i]['ip'],
+                                guestIp,
                                 hosts.map(host => host.ip),
                             )}, MAC ${this.getMaskedMacAddress(
-                                hosts[i]['mac'],
+                                guestMac,
                                 hosts.map(host => host.mac),
                             )}`,
                         );

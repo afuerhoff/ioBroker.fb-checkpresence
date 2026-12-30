@@ -289,6 +289,9 @@ Contain the member's arrival and departure information. The state ID `comming` i
 Contain the member's history for the current day.
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (Brainbug01) Guest devices with the same hostname are listed and counted individually; inactive ones are no longer listed
+
 ### 1.6.0 (2026-12-21)
 * (afuerhoff) Reduced sensitive data in logs: sensitive configuration values are reported by configuration status, runtime IP and MAC addresses are partially masked while remaining distinguishable, and raw SOAP response data is omitted from errors
 * (afuerhoff) Log expected request cancellations during adapter shutdown at debug level; keep warnings for actual failures
